@@ -4,13 +4,13 @@ namespace App\Classes;
 
 class ApiResponseClass
 {
-    public static function success($data, $message = 'Success')
+    public static function success($data, $message = 'Success', $status = 200)
     {
         return response()->json([
             'status' => 'success',
             'message' => $message,
             'data' => $data,
-        ], 200);
+        ], $status);
     }
 
     public static function error($errors, $message = 'Error', $status = 422)

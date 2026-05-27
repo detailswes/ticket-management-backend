@@ -12,7 +12,11 @@ class User extends Model
 {
     use HasApiTokens , HasFactory, Notifiable , EloquentSoftDeletes;
 
-    protected $connection = 'mongodb'; 
+    protected $connection = 'mongodb';
+
+    protected $keyType = 'string';
+
+    public $incrementing = false;
     
     /**
      * The attributes that are mass assignable.

@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'token_issue' => [
+        'secret' => env('TOKEN_ISSUE_SECRET'),
+    ],
+
 ];

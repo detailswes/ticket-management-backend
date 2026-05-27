@@ -6,23 +6,16 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class TokenRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
         return [
             'name' => 'required|string|max:255',
+            'secret' => 'required|string',
         ];
     }
 
@@ -32,13 +25,14 @@ class TokenRequest extends FormRequest
             'name.required' => 'The name field is required.',
             'name.string' => 'The name must be a valid string.',
             'name.max' => 'The name cannot exceed 255 characters.',
+            'secret.required' => 'The secret field is required.',
         ];
     }
-    
+
     public function failedValidation(\Illuminate\Contracts\Validation\Validator $validator)
     {
         throw new \Illuminate\Validation\ValidationException(
-            $validator, 
+            $validator,
             response()->json([
                 'status' => 'error',
                 'message' => 'Validation failed',
@@ -47,4 +41,3 @@ class TokenRequest extends FormRequest
         );
     }
 }
- 

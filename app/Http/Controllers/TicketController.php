@@ -7,58 +7,60 @@ use App\Http\Requests\TicketRequest;
 use App\Http\Requests\UpdateTicketRequest;
 use App\Http\Resources\TicketResource;
 use App\Services\TicketService;
+use Illuminate\Http\Request;
 
 class TicketController extends Controller
 {
     protected $ticketService;
 
-    /**
-     * Create a new class instance.
-     */
     public function __construct(TicketService $ticketService)
     {
         $this->ticketService = $ticketService;
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(Request $request)
     {
-        $tickets = $this->ticketService->getAllTickets();
+        $perPage = (int) $request->input('per_page', 20);
+        $tickets = $this->ticketService->getAllTickets($perPage);
+
         return response()->json([
             'status' => 'success',
-            'data' => TicketResource::collection($tickets),
+            'message' => 'Tickets retrieved successfully.',
+            'data' => TicketResource::collection($tickets->items()),
+            'meta' => [
+                'current_page' => $tickets->currentPage(),
+                'last_page' => $tickets->lastPage(),
+                'per_page' => $tickets->perPage(),
+                'total' => $tickets->total(),
+            ],
         ], 200);
     }
 
-    /**
-     * Store a new ticket.
-     */
+    public function show(string $id)
+    {
+        $ticket = $this->ticketService->getTicketById($id);
+
+        return ApiResponseClass::success(new TicketResource($ticket), 'Ticket retrieved successfully.');
+    }
+
     public function store(TicketRequest $request)
     {
         $ticket = $this->ticketService->createTicket($request->validated());
-        return ApiResponseClass::success(new TicketResource($ticket), 'Ticket created successfully.');
+
+        return ApiResponseClass::success(new TicketResource($ticket), 'Ticket created successfully.', 201);
     }
 
-    /**
-     * Update an existing ticket.
-     */
-    public function update(TicketRequest $request, string $id)
+    public function update(UpdateTicketRequest $request, string $id)
     {
         $ticket = $this->ticketService->updateTicket($id, $request->validated());
-        return ApiResponseClass::success(new TicketResource($ticket), 'Ticket created successfully.');
+
+        return ApiResponseClass::success(new TicketResource($ticket), 'Ticket updated successfully.');
     }
 
-    /**
-     * Remove a ticket.
-     */
     public function destroy(string $id)
     {
         $this->ticketService->deleteTicket($id);
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Ticket deleted successfully.',
-        ], 200);
+
+        return ApiResponseClass::success(null, 'Ticket deleted successfully.');
     }
 }

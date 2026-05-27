@@ -5,14 +5,3 @@
         </div>
       </div>
   </template>
-  
-  <script setup lang="ts">
-  import { computed } from 'vue'
-  import { useRoute } from 'vue-router'
-  
-  const route = useRoute()
-  computed(() => {
-    const authRoutes = ['sign-in', 'sign-up']
-    return authRoutes.includes(route.name as string) || route.name === 'not-found'
-  }) 
-  </script>

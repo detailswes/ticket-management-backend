@@ -2,10 +2,18 @@
 
 namespace App\Interfaces;
 
+use App\Models\Ticket;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
 interface TicketRepositoryInterface
 {
-    public function all(); // Get all tickets
-    public function create(array $data); // Create a new ticket
-    public function update(string $id, array $data); // Update an existing ticket
-    public function delete(string $id); // Delete a ticket
+    public function all(int $perPage = 20): LengthAwarePaginator;
+
+    public function find(string $id): Ticket;
+
+    public function create(array $data): Ticket;
+
+    public function update(string $id, array $data): Ticket;
+
+    public function delete(string $id): bool;
 }

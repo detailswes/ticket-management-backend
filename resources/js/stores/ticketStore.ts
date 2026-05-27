@@ -1,10 +1,10 @@
 import { authService } from '@/services/authService.js'
 import { ticketService, type Ticket } from '@/services/ticketService.js'
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
+import { AxiosError } from 'axios'
 
 export const useTicketStore = defineStore('tickets', () => {
-  // State
   const tickets = ref<Ticket[]>([])
   const currentTicket = ref<Ticket>({
     id: undefined,
@@ -17,55 +17,75 @@ export const useTicketStore = defineStore('tickets', () => {
   const authToken = ref(authService.getToken() || '')
   const statuses = ref(['Open', 'In Progress', 'Closed'])
 
-  // Getters
-  const filteredTickets = computed(() => {
-    return (searchQuery: string) =>
-      tickets.value.filter(
-        (ticket) =>
-          ticket.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          ticket.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          ticket.status.toLowerCase().includes(searchQuery.toLowerCase()),
-      )
-  })
+  const currentPage = ref(1)
+  const lastPage = ref(1)
+  const perPage = ref(10)
+  const total = ref(0)
 
-  // Actions
-  async function login(username: string) {
+  async function login(username: string, secret: string) {
     loading.value = true
     try {
-      const token = await authService.login(username)
-      authToken.value = token
+      await authService.login(username, secret)
+      authToken.value = 'cookie'
       return true
     } catch (err) {
       error.value = 'Authentication failed'
-      authService.setToken(null)
-      authToken.value = ''
+      if (err instanceof AxiosError && err.response?.status === 401) {
+        await authService.logout()
+        authToken.value = ''
+      }
       throw err
     } finally {
       loading.value = false
     }
   }
 
-  async function fetchTickets() {
+  async function fetchTickets(page = 1) {
     loading.value = true
+    error.value = null
     try {
-      tickets.value = await ticketService.getAllTickets()
+      const result = await ticketService.getAllTickets(page, perPage.value)
+      tickets.value = result.data
+      currentPage.value = result.meta.current_page
+      lastPage.value = result.meta.last_page
+      total.value = result.meta.total
+      authService.markAuthenticated()
+      authToken.value = 'cookie'
     } catch (err) {
       error.value = 'Error loading tickets'
+      if (err instanceof AxiosError && err.response?.status === 401) {
+        await authService.logout()
+        authToken.value = ''
+      }
       throw err
     } finally {
       loading.value = false
     }
+  }
+
+  async function loadPage(page: number) {
+    if (page < 1 || page > lastPage.value) {
+      return
+    }
+    await fetchTickets(page)
   }
 
   async function saveTicket(ticket: Ticket) {
     loading.value = true
+    error.value = null
     try {
       if (ticket.id) {
-        await ticketService.updateTicket(ticket.id, ticket)
+        const updated = await ticketService.updateTicket(ticket.id, ticket)
+        const index = tickets.value.findIndex((t) => t.id === ticket.id)
+        if (index !== -1 && updated.data) {
+          tickets.value[index] = updated.data
+        }
       } else {
-        await ticketService.createTicket(ticket)
+        const created = await ticketService.createTicket(ticket)
+        if (created.data) {
+          await fetchTickets(1)
+        }
       }
-      await fetchTickets()
       return true
     } catch (err) {
       error.value = 'Error saving ticket'
@@ -75,11 +95,15 @@ export const useTicketStore = defineStore('tickets', () => {
     }
   }
 
-  async function deleteTicket(id: number) {
+  async function deleteTicket(id: number | string) {
     loading.value = true
+    error.value = null
     try {
       await ticketService.deleteTicket(id)
-      await fetchTickets()
+      const nextPage = tickets.value.length === 1 && currentPage.value > 1
+        ? currentPage.value - 1
+        : currentPage.value
+      await fetchTickets(nextPage)
       return true
     } catch (err) {
       error.value = 'Error deleting ticket'
@@ -87,6 +111,15 @@ export const useTicketStore = defineStore('tickets', () => {
     } finally {
       loading.value = false
     }
+  }
+
+  async function logout() {
+    await authService.logout()
+    authToken.value = ''
+    tickets.value = []
+    currentPage.value = 1
+    lastPage.value = 1
+    total.value = 0
   }
 
   function setCurrentTicket(ticket: Partial<Ticket> | null) {
@@ -111,20 +144,22 @@ export const useTicketStore = defineStore('tickets', () => {
   }
 
   return {
-    // State
     tickets,
     currentTicket,
     loading,
     error,
     authToken,
     statuses,
-    // Getters
-    filteredTickets,
-    // Actions
+    currentPage,
+    lastPage,
+    perPage,
+    total,
     login,
     fetchTickets,
+    loadPage,
     saveTicket,
     deleteTicket,
+    logout,
     setCurrentTicket,
     resetCurrentTicket,
   }

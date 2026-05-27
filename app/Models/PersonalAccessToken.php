@@ -7,6 +7,10 @@ use Laravel\Sanctum\Contracts\HasAbilities;
 
 class PersonalAccessToken extends Model implements HasAbilities
 {
+    protected $connection = 'mongodb';
+
+    protected $collection = 'personal_access_tokens';
+
     /**
      * The attributes that should be cast to native types.
      *

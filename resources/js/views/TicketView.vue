@@ -1,16 +1,21 @@
 <template>
     <div class="container mx-auto p-4 bg-white min-h-screen">
-  
+
       <div class="card shadow-lg rounded-lg">
-        <!-- Header Section -->
         <div class="p-4 flex justify-between items-center border-b">
           <span class="text-2xl font-bold text-gray-700">Tickets Management</span>
-          <Button :label="authToken ? 'Authorized' : 'Authorize'" @click="authDialog = true" class="p-button-warning"
-            :disabled="!!authToken" />
+          <div class="flex gap-2">
+            <Button v-if="!authToken" label="Authorize" @click="authDialog = true" class="p-button-warning" />
+            <template v-else>
+              <Button label="Authorized" class="p-button-warning" disabled />
+              <Button label="Logout" @click="handleLogout" class="p-button-secondary" />
+            </template>
+          </div>
         </div>
-  
-        <!-- Search and Add Section -->
+
         <div class="p-4 flex flex-col space-y-4">
+          <Message v-if="error" severity="error" :closable="true" @close="error = null">{{ error }}</Message>
+
           <template v-if="!loading">
             <div class="flex justify-between items-center gap-4">
               <div class="flex-1">
@@ -23,10 +28,10 @@
               <Button label="Add Ticket" icon="pi pi-plus" @click="openNew" :disabled="!authToken"
                 class="p-button-success custom-button whitespace-nowrap" />
             </div>
-  
-            <!-- Data Table -->
-            <DataTable :value="filteredTickets" :paginator="true" :rows="10" :sortField="sortField" :sortOrder="sortOrder"
-              @sort="onSort" tableStyle="min-width: 50rem">
+
+            <DataTable :value="filteredTickets" :paginator="true" :rows="perPage" :lazy="true"
+              :totalRecords="total" :first="(currentPage - 1) * perPage" :sortField="sortField" :sortOrder="sortOrder"
+              @page="onPage" @sort="onSort" tableStyle="min-width: 50rem">
               <Column field="title" header="Title" sortable class="font-medium"></Column>
               <Column field="description" header="Description"></Column>
               <Column field="status" header="Status" sortable>
@@ -36,10 +41,12 @@
               </Column>
               <Column header="Actions" headerClass="text-center" bodyClass="text-center">
                 <template #body="slotProps">
-                  <span @click="editTicket(slotProps.data)" class="mr-3 cursor-pointer">
+                  <span @click="editTicket(slotProps.data)" class="mr-3 cursor-pointer" role="button"
+                    aria-label="Edit ticket" tabindex="0">
                     <FontAwesomeIcon :icon="faPencil" />
                   </span>
-                  <span @click="confirmDeleteTicket(slotProps.data)" class="cursor-pointer">
+                  <span @click="confirmDeleteTicket(slotProps.data)" class="cursor-pointer" role="button"
+                    aria-label="Delete ticket" tabindex="0">
                     <FontAwesomeIcon :icon="faTrash" />
                   </span>
                 </template>
@@ -71,13 +78,11 @@
             </DataTable>
           </template>
           <template v-else>
-            <!-- Skeleton Loading -->
             <div class="flex justify-between items-center gap-4">
               <div class="flex-1 h-10 bg-gray-100 rounded-lg animate-pulse"></div>
               <div class="h-10 w-24 bg-gray-100 rounded-lg animate-pulse"></div>
             </div>
-  
-            <!-- Table Skeleton -->
+
             <div class="space-y-4">
               <div v-for="i in 5" :key="i" class="grid grid-cols-12 gap-4 items-center">
                 <div class="col-span-4 h-4 bg-gray-100 rounded-lg animate-pulse"></div>
@@ -85,8 +90,7 @@
                 <div class="col-span-2 h-4 bg-gray-100 rounded-lg animate-pulse"></div>
                 <div class="col-span-1 h-4 bg-gray-100 rounded-lg animate-pulse"></div>
               </div>
-  
-              <!-- Pagination Skeleton -->
+
               <div class="grid justify-items-center mt-4">
                 <div class="h-8 w-48 bg-gray-100 rounded-lg animate-pulse mt-4 mb-4"></div>
               </div>
@@ -94,12 +98,11 @@
           </template>
         </div>
       </div>
-  
-      <!-- Add/Edit Dialog  -->
-      <Dialog v-model:visible="ticketDialog" :style="{ width: '450px' }"
+
+      <Dialog v-model:visible="ticketDialog" :style="{ width: DIALOG_WIDTH_FORM }"
         :header="isEditMode ? 'Edit Ticket' : 'Create Ticket'" :modal="true" class="p-fluid rounded-lg"
         @hide="hideDialog" position="center" :draggable="false">
-  
+
         <div class="field mt-4">
           <label for="title" class="block text-gray-700 font-medium mb-2">Title</label>
           <InputText id="title" v-model.trim="currentTicket.title" required autofocus class="w-full p-2 border rounded"
@@ -107,7 +110,7 @@
           <small v-if="submitted && !currentTicket.title" class="text-red-500">Title is required.</small>
           <small v-if="validationErrors.title" class="text-red-500">{{ validationErrors.title[0] }}</small>
         </div>
-  
+
         <div class="field mt-4">
           <label for="description" class="block text-gray-700 font-medium mb-2">Description</label>
           <Textarea id="description" v-model="currentTicket.description" required rows="3"
@@ -115,14 +118,14 @@
           <small v-if="submitted && !currentTicket.description" class="text-red-500">Description is required.</small>
           <small v-if="validationErrors.description" class="text-red-500">{{ validationErrors.description[0] }}</small>
         </div>
-  
+
         <div class="field mt-4">
           <label for="status" class="block text-gray-700 font-medium mb-2">Status</label>
           <Dropdown id="status" v-model="currentTicket.status" :options="statuses" placeholder="Select a Status"
             class="w-full" />
           <small v-if="submitted && !currentTicket.status" class="text-red-500">Status is required.</small>
         </div>
-  
+
         <template #footer>
           <Button label="Cancel" :disabled="submitted" @click="hideDialog"
             class="p-button-text text-gray-600 hover:bg-gray-100" />
@@ -130,16 +133,21 @@
             class="custom-button" />
         </template>
       </Dialog>
-  
-      <Dialog v-model:visible="authDialog" :style="{ width: '350px' }" header="Authorization" :modal="true"
-        @hide="hideDialog" position="center" :draggable="false">
+
+      <Dialog v-model:visible="authDialog" :style="{ width: DIALOG_WIDTH_AUTH }" header="Authorization" :modal="true"
+        @hide="hideAuthDialog" position="center" :draggable="false">
         <div class="field mt-4">
           <label for="username" class="block text-gray-700 font-medium mb-2">Name</label>
           <InputText id="username" v-model.trim="username" required="true" class="w-full p-2 border rounded" />
           <small class="text-red-500 text-sm" v-if="submitted && !username">Name is required.</small>
-          <small v-if="validationErrors.error || Object.keys(validationErrors).length > 0" class="text-red-500">
-            {{ validationErrors.error || validationErrors }}
-          </small>        
+        </div>
+        <div class="field mt-4">
+          <label for="secret" class="block text-gray-700 font-medium mb-2">Secret</label>
+          <InputText id="secret" v-model.trim="secret" type="password" required="true" class="w-full p-2 border rounded" />
+          <small class="text-red-500 text-sm" v-if="submitted && !secret">Secret is required.</small>
+          <small v-if="validationErrors.name" class="text-red-500">{{ validationErrors.name[0] }}</small>
+          <small v-if="validationErrors.secret" class="text-red-500">{{ validationErrors.secret[0] }}</small>
+          <small v-if="validationErrors.error" class="text-red-500">{{ validationErrors.error }}</small>
         </div>
         <template #footer>
           <Button label="Cancel" :disabled="submitted" @click="authDialog = false"
@@ -147,12 +155,11 @@
           <Button label="Authorize" @click="login" :disabled="submitted" class="p-button-success" />
         </template>
       </Dialog>
-  
-      <!-- Delete Confirmation Dialog  -->
-      <Dialog v-model:visible="deleteTicketDialog" :style="{ width: '450px' }" header="Confirm Deletion" :modal="true" position="center" :draggable="false">
+
+      <Dialog v-model:visible="deleteTicketDialog" :style="{ width: DIALOG_WIDTH_FORM }" header="Confirm Deletion" :modal="true" position="center" :draggable="false">
         <div class="confirmation-content flex items-center">
           <i class="pi pi-exclamation-triangle mr-3 text-yellow-500" style="font-size: 2rem" />
-          <span v-if="ticket" class="text-gray-700">Are you sure you want to delete <b>{{ currentTicket.title
+          <span v-if="currentTicket.title" class="text-gray-700">Are you sure you want to delete <b>{{ currentTicket.title
               }}</b>?</span>
         </div>
         <template #footer>
@@ -164,9 +171,10 @@
       </Dialog>
     </div>
   </template>
-  
+
   <script setup lang="ts">
-  import { ref, onMounted, computed, watchEffect } from 'vue'
+  import { ref, onMounted, computed, watch } from 'vue'
+  import { useRoute } from 'vue-router'
   import DataTable from 'primevue/datatable'
   import Column from 'primevue/column'
   import Button from 'primevue/button'
@@ -175,201 +183,248 @@
   import Textarea from 'primevue/textarea'
   import Dropdown from 'primevue/dropdown'
   import Tag from 'primevue/tag'
-  import api, { setAuthToken } from '@/api/config/axios';
-  import { API_ENDPOINTS } from '@/constants/apiEndpoints'
+  import Message from 'primevue/message'
   import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
   import { faPencil, faTrash } from '@fortawesome/free-solid-svg-icons'
-  import type { DataTableSortEvent } from 'primevue'
+  import type { DataTablePageEvent, DataTableSortEvent } from 'primevue'
   import { toast } from 'vue3-toastify'
   import 'vue3-toastify/dist/index.css'
-  
+
   import { useTicketStore } from '@/stores/ticketStore'
+  import { authService } from '@/services/authService'
   import { storeToRefs } from 'pinia'
   import { AxiosError } from 'axios'
-  
+
+  const DIALOG_WIDTH_FORM = '450px'
+  const DIALOG_WIDTH_AUTH = '350px'
+
   const ticketStore = useTicketStore()
-  const { tickets, loading, statuses, currentTicket, authToken } = storeToRefs(ticketStore)
-  
+  const { tickets, loading, statuses, currentTicket, authToken, error, currentPage, perPage, total } = storeToRefs(ticketStore)
+  const route = useRoute()
+
   interface Ticket {
-    id?: number;
+    id?: number | string;
     title: string;
     description: string;
     status: string;
   }
-  
+
+  interface ValidationErrors {
+    title?: string[];
+    description?: string[];
+    name?: string[];
+    secret?: string[];
+    error?: string;
+  }
+
   const ticketDialog = ref(false);
   const deleteTicketDialog = ref(false);
-  const ticket = ref<Partial<Ticket>>({});
   const submitted = ref(false);
   const searchQuery = ref('');
   const sortField = ref('');
   const sortOrder = ref(0);
   const authDialog = ref(false)
   const username = ref('')
-  const validationErrors = ref<{ title?: string[]; description?: string[]; error?: string[];name?: string[] }>({});
+  const secret = ref('')
+  const validationErrors = ref<ValidationErrors>({});
   const isEditMode = ref(false);
-  
-  onMounted(() => {
-    loading.value = true;
-    if (authToken.value) {
-      api.defaults.headers.common['Authorization'] = `Bearer ${authToken.value}`
+
+  onMounted(async () => {
+    if (route.query.auth === 'required') {
+      authDialog.value = true
+      return
     }
-    loadTickets()
-  })
-  
-  watchEffect(() => {
-    if (currentTicket.value.title && currentTicket.value.description && currentTicket.value.status || username.value) {
-      console.log('All ticket fields are filled');
-      submitted.value = false;
-    }
-  });
-  
-  const login = async () => {
-    submitted.value = true;
-    if (username.value) {
+
+    if (authService.getToken()) {
       try {
-        const response = await api.post(API_ENDPOINTS.GENERATE_TOKEN, {
-          name: username.value
-        })
-  
-        setAuthToken(response.data.token);
-        authToken.value = response.data.token;
-        authDialog.value = false;
-  
-        toast.success('Authentication successful.')
-        loadTickets()
-      } catch (error) {
-        setAuthToken(null);
-        authToken.value = '';
-        if (error instanceof AxiosError && error.response) {
-          validationErrors.value =  error.response?.data?.errors?.name[0] || error.response?.data?.error || "An unknown error occurred";
-          console.log("error in component", error.response.data.errors.name);
-        } else {
-          toast.error((error as Error).message || "An unexpected error occurred.");
-        }
-      } finally {
+        await loadTickets()
+      } catch {
+        toast.error(error.value || 'Error loading tickets.')
+      }
+      return
+    }
+
+    const sessionValid = await authService.checkSession()
+    if (sessionValid) {
+      authToken.value = 'cookie'
+      try {
+        await loadTickets()
+      } catch {
+        toast.error(error.value || 'Error loading tickets.')
+      }
+    } else {
+      authDialog.value = true
+    }
+  })
+
+  watch(
+    () => [currentTicket.value.title, currentTicket.value.description, currentTicket.value.status, username.value],
+    () => {
+      if (currentTicket.value.title || currentTicket.value.description || currentTicket.value.status || username.value) {
         submitted.value = false
       }
+    },
+  )
+
+  const login = async () => {
+    submitted.value = true
+    validationErrors.value = {}
+    if (!username.value || !secret.value) {
+      return
+    }
+    try {
+      await ticketStore.login(username.value, secret.value)
+      authDialog.value = false
+      toast.success('Authentication successful.')
+      await loadTickets()
+    } catch (err) {
+      if (err instanceof AxiosError && err.response?.data) {
+        const data = err.response.data as { errors?: ValidationErrors; message?: string }
+        validationErrors.value = {
+          ...data.errors,
+          error: data.message,
+        }
+      } else {
+        toast.error((err as Error).message || 'An unexpected error occurred.')
+      }
+    } finally {
+      submitted.value = false
     }
   }
+
   const loadTickets = async () => {
     try {
-      const response = await api.get(API_ENDPOINTS.TICKET);
-      tickets.value = response.data.data;
-    } catch (error) {
-      console.error('Error loading tickets:', error);
-    } finally {
-      loading.value = false;
+      await ticketStore.fetchTickets()
+    } catch {
+      toast.error(error.value || 'Error loading tickets.')
     }
-  };
-  
+  }
+
   const filteredTickets = computed(() => {
-    return tickets?.value.filter(ticket =>
+    return tickets.value.filter(ticket =>
       ticket.title.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
       ticket.description.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
       ticket.status.toLowerCase().includes(searchQuery.value.toLowerCase())
-    );
-  });
-  
+    )
+  })
+
+  const onPage = async (event: DataTablePageEvent) => {
+    const page = (event.page ?? 0) + 1
+    try {
+      await ticketStore.loadPage(page)
+    } catch {
+      toast.error(error.value || 'Error loading tickets.')
+    }
+  }
+
   const onSort = (event: DataTableSortEvent) => {
-    sortField.value = event.sortField as string;
-    sortOrder.value = event.sortOrder as number;
-  };
-  
-  
-  
+    sortField.value = event.sortField as string
+    sortOrder.value = event.sortOrder as number
+  }
+
+  const handleLogout = async () => {
+    try {
+      await ticketStore.logout()
+      toast.success('Logged out successfully.')
+    } catch {
+      toast.error('Logout failed.')
+    }
+  }
+
   const openNew = () => {
-    isEditMode.value = false;
+    isEditMode.value = false
     ticketStore.setCurrentTicket({ status: 'Open' })
     submitted.value = false
     ticketDialog.value = true
   }
-  
+
   const hideDialog = () => {
     ticketDialog.value = false
     submitted.value = false
     ticketStore.setCurrentTicket(null)
-    validationErrors.value = {};
+    validationErrors.value = {}
   }
-  
+
+  const hideAuthDialog = () => {
+    submitted.value = false
+    validationErrors.value = {}
+  }
+
   const saveTicket = async () => {
     submitted.value = true
     if (currentTicket.value?.title && currentTicket.value?.description && currentTicket.value?.status) {
       try {
         await ticketStore.saveTicket(currentTicket.value)
-        toast.success(`Ticket ${currentTicket.value.id ? 'Updated' : 'Created'} successfully.`)
+        toast.success(`Ticket ${currentTicket.value.id ? 'updated' : 'created'} successfully.`)
         ticketDialog.value = false
-      } catch (error: unknown) {
-        if (error instanceof AxiosError && error.response) {
-          validationErrors.value = error.response.data.errors;
-          console.log("error in component", error.response.data.errors);
+      } catch (err) {
+        if (err instanceof AxiosError && err.response?.data?.errors) {
+          validationErrors.value = err.response.data.errors
         } else {
-          toast.error(validationErrors.value || "An unexpected error occurred.");
+          toast.error('An unexpected error occurred.')
         }
       } finally {
         submitted.value = false
       }
     }
   }
-  const editTicket = (editTicket: Ticket) => {
-    isEditMode.value = true;
-    currentTicket.value = { ...editTicket };
-    validationErrors.value = {};
-    ticketDialog.value = true;
-  };
-  
-  const confirmDeleteTicket = (deleteTicket: Ticket) => {
-    currentTicket.value = deleteTicket;
-    deleteTicketDialog.value = true;
-  };
-  
+
+  const editTicket = (editTicketData: Ticket) => {
+    isEditMode.value = true
+    ticketStore.setCurrentTicket(editTicketData)
+    validationErrors.value = {}
+    ticketDialog.value = true
+  }
+
+  const confirmDeleteTicket = (deleteTicketData: Ticket) => {
+    ticketStore.setCurrentTicket(deleteTicketData)
+    deleteTicketDialog.value = true
+  }
+
   const deleteTicket = async () => {
-    console.log("DELETEUP", currentTicket.value?.id)
     submitted.value = true
     if (currentTicket.value?.id) {
       try {
-        console.log("DELETE")
         await ticketStore.deleteTicket(currentTicket.value.id)
-        toast.success('Ticket Deleted successfully.')
+        toast.success('Ticket deleted successfully.')
         deleteTicketDialog.value = false
-      } catch (error) {
-        console.log("error", error)
-        toast.error((error as Error).message)
+      } catch (err) {
+        toast.error((err as Error).message)
       } finally {
         submitted.value = false
       }
     }
   }
-  
+
   const getStatusSeverity = (status: string) => {
     switch (status) {
       case 'Open':
-        return 'success';
+        return 'success'
       case 'In Progress':
-        return 'warning';
+        return 'warning'
       case 'Closed':
-        return 'danger';
+        return 'danger'
       default:
-        return 'info';
+        return 'info'
     }
-  };
+  }
   </script>
-  
+
   <style>
   .custom-button {
     background-color: rgb(100 188 130) !important;
     border-color: rgb(100 188 130) !important;
   }
-  
+
   .custom-button:hover {
     background-color: rgb(80 168 110) !important;
     border-color: rgb(80 168 110) !important;
   }
-  
+
   .p-dialog .p-dialog-header {
     border-bottom: 1px solid #e5e7eb;
   }
-  
+
   .p-dialog .p-dialog-footer {
     border-top: 1px solid #e5e7eb;
     padding: 1rem;

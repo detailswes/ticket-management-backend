@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   app:
     build:
@@ -19,6 +17,8 @@ services:
       DB_DATABASE: mini_ticket
       DB_USERNAME: ''
       DB_PASSWORD: ''
+      TOKEN_ISSUE_SECRET: ${TOKEN_ISSUE_SECRET}
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:8080
 
   mongo:
     image: mongo:5.0
@@ -36,6 +36,8 @@ services:
     environment:
       ME_CONFIG_MONGODB_SERVER: mongo
       ME_CONFIG_MONGODB_PORT: 27017
+      ME_CONFIG_BASICAUTH_USERNAME: admin
+      ME_CONFIG_BASICAUTH_PASSWORD: ${MONGO_EXPRESS_PASSWORD}
     ports:
       - "8082:8081"
     networks:
@@ -44,16 +46,14 @@ services:
   vite:
     image: node:18-alpine
     container_name: mini-ticket-project-vite
+    working_dir: /var/www/html
     volumes:
       - .:/var/www/html
     ports:
       - "5173:5173"
-    command: ["npm", "run","build"]
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
     networks:
       - mini-ticket-network
-    environment:
-      - VITE_PORT=5173
-      - VITE_HOST=0.0.0.0
 
 networks:
   mini-ticket-network:
